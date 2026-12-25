@@ -12,7 +12,7 @@ on:
       - ".github/workflows/build-ipa.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-ipa:
@@ -62,3 +62,19 @@ jobs:
           name: DreamLens-unsigned-ipa
           path: DreamLens-unsigned.ipa
           if-no-files-found: error
+
+      - name: Publish GitHub Release v1.0.0
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="v1.0.0"
+          NOTES="Unsigned release build of DreamLens (iOS 17.0+, arm64, Apple Liquid Glass AI Photo Studio) built with Xcode 16.4 on macos-15. Download DreamLens-unsigned.ipa below and sideload via AltStore, SideStore, or Sideloadly."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" DreamLens-unsigned.ipa --clobber
+          else
+            gh release create "$TAG" DreamLens-unsigned.ipa \
+              --title "DreamLens v1.0.0" \
+              --notes "$NOTES"
+          fi
