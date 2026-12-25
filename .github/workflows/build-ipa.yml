@@ -1,0 +1,64 @@
+name: Build DreamLens Unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "build/**"
+    paths:
+      - "DreamLens/**"
+      - "DreamLens.xcodeproj/**"
+      - ".github/workflows/build-ipa.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        run: |
+          echo "Available Xcode versions:"
+          ls -d /Applications/Xcode*.app
+          xcodebuild -version
+
+      - name: Build unsigned Release archive
+        run: |
+          set -o pipefail
+          xcodebuild clean archive \
+            -project DreamLens.xcodeproj \
+            -scheme DreamLens \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/DreamLens.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES
+
+      - name: Verify binary & package sideloadable .ipa
+        run: |
+          set -euo pipefail
+          APP_PATH="$RUNNER_TEMP/DreamLens.xcarchive/Products/Applications/DreamLens.app"
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/DreamLens"
+          file "$APP_PATH/DreamLens"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/ipa/Payload/"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qry "$GITHUB_WORKSPACE/DreamLens-unsigned.ipa" Payload
+          ls -lh "$GITHUB_WORKSPACE/DreamLens-unsigned.ipa"
+          unzip -l "$GITHUB_WORKSPACE/DreamLens-unsigned.ipa" | head -30
+
+      - name: Upload .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DreamLens-unsigned-ipa
+          path: DreamLens-unsigned.ipa
+          if-no-files-found: error
