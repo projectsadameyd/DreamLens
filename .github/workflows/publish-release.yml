@@ -1,0 +1,49 @@
+name: Publish DreamLens Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Workflow run ID containing DreamLens-unsigned-ipa artifact"
+        required: true
+        default: "51847040729"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-release.yml"
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built IPA artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: DreamLens-unsigned-ipa
+          path: dist
+          run-id: ${{ github.event.inputs.run_id || '51847040729' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify IPA contents
+        run: |
+          ls -lh dist/DreamLens-unsigned.ipa
+          unzip -l dist/DreamLens-unsigned.ipa
+
+      - name: Create or update GitHub Release v1.0.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.0"
+          NOTES="Unsigned release build of DreamLens (iOS 17.0+, arm64, Apple Liquid Glass AI Photo Studio) built with Xcode 16.4 (Build 16F6) on macOS-15. Download DreamLens-unsigned.ipa below and sideload via AltStore, SideStore, or Sideloadly."
+          if gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/DreamLens-unsigned.ipa -R "${{ github.repository }}" --clobber
+          else
+            gh release create "$TAG" dist/DreamLens-unsigned.ipa \
+              -R "${{ github.repository }}" \
+              --title "DreamLens v1.0.0" \
+              --notes "$NOTES"
+          fi
